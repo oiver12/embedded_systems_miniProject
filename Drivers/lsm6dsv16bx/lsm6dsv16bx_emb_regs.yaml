@@ -1,0 +1,594 @@
+---
+# NOTE: currently only the SFLP subset of registers is fully implemented.
+#       Some other registers are implemented as well, but not exhaustively.
+map_name: LSM6DSV16BX_EMB
+default_register_bitwidth: 8
+
+registers:
+  PAGE_SEL:
+    adr: 0x02
+    reset_val: 0x01
+    brief: Enable advanced features dedicated page (R/W)
+    always_write:
+      bits: [0,1-3]
+      val: [0x01, 0x00]
+    fields:
+      PAGE_SEL:
+        bits: 4-7
+        access: [R, W]
+
+  FUNC_EN_A:
+    adr: 0x04
+    reset_val: 0x00
+    brief: Enable embedded functions register (R/W)
+    always_write:
+      bits: [0,2,6]
+      val: 0x00
+    fields:
+      SFLP_GAME_EN:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      PEDO_EN:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      TILT_EN:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      SIGN_MOTION_EN:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      MLC_BEFORE_FSM_EN:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  FUNC_EN_B:
+    adr: 0x05
+    reset_val: 0x00
+    brief: Enable embedded functions register (R/W)
+    doc: |
+      Enable embedded functions register (R/W)
+      @warning MLC_BEFORE_FSM_EN bit in the EMB_FUNC_EN_A (04h) register must be set to 0 when using MLC_EN.
+      @warning FIFO_COMPR_EN is active when the FIFO_COMPR_RT_EN bit of FIFO_CTRL2 (08h) is set to 1.
+    always_write:
+      bits: [1,2,5,6,7]
+      val: 0x00
+    fields:
+      FSM_EN:
+        bits: 0
+        access: [R, W]
+        enum: enable
+      FIFO_COMPR_EN:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      MLC_EN:
+        bits: 4
+        access: [R, W]
+        enum: enable
+
+  FUNC_EXEC_STATUS:
+    adr: 0x07
+    reset_val: 0x00
+    brief: Embedded functions execution status register (R)
+    always_write:
+      bits: 2-7
+      val: 0x00
+    fields:
+      EMB_FUNC_ENDOP:
+        bits: 0
+        access: [R]
+        enum: enable
+      EMB_FUNC_EXEC_OVR:
+        bits: 1
+        access: [R]
+        enum: enable
+
+  PAGE_ADDRESS:
+    adr: 0x08
+    reset_val: 0x00
+
+  PAGE_VALUE:
+    adr: 0x09
+    reset_val: 0x00
+
+  FUNC_INT1:
+    adr: 0x0A
+    reset_val: 0x00
+    brief: INT1 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT1. The pin's output supplies the OR combination of the selected signals.
+    always_write:
+      bits: [0,1,2,6]
+      val: 0x00
+    fields:
+      INT1_STEP_DETECTOR:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      INT1_TILT:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      INT1_SIG_MOT:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      INT1_FSM_LC:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  FSM_INT1:
+    adr: 0x0B
+    reset_val: 0x00
+    brief: INT1 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT1. The pin's output supplies the OR combination of the selected signals.
+    fields:
+      INT1_FSM1:
+        bits: 0
+        access: [R, W]
+        enum: enable
+      INT1_FSM2:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      INT1_FSM3:
+        bits: 2
+        access: [R, W]
+        enum: enable
+      INT1_FSM4:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      INT1_FSM5:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      INT1_FSM6:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      INT1_FSM7:
+        bits: 6
+        access: [R, W]
+        enum: enable
+      INT1_FSM8:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  MLC_INT1:
+    adr: 0x0D
+    reset_val: 0x00
+    brief: INT1 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT1. The pin's output supplies the OR combination of the selected signals.
+    always_write:
+      bits: 4-7
+      val: 0x00
+    fields:
+      INT1_MLC1:
+        bits: 0
+        access: [R, W]
+        enum: enable
+      INT1_MLC2:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      INT1_MLC3:
+        bits: 2
+        access: [R, W]
+        enum: enable
+      INT1_MLC4:
+        bits: 3
+        access: [R, W]
+        enum: enable
+
+  FUNC_INT2:
+    adr: 0x0E
+    reset_val: 0x00
+    brief: INT2 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT2. The pin's output supplies the OR combination of the selected signals.
+    always_write:
+      bits: [0,1,2,6]
+      val: 0x00
+    fields:
+      INT2_STEP_DETECTOR:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      INT2_TILT:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      INT2_SIG_MOT:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      INT2_FSM_LC:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  FSM_INT2:
+    adr: 0x0F
+    reset_val: 0x00
+    brief: INT2 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT2. The pin's output supplies the OR combination of the selected signals.
+    fields:
+      INT2_FSM1:
+        bits: 0
+        access: [R, W]
+        enum: enable
+      INT2_FSM2:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      INT2_FSM3:
+        bits: 2
+        access: [R, W]
+        enum: enable
+      INT2_FSM4:
+        bits: 3
+        access: [R, W]
+        enum: enable
+      INT2_FSM5:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      INT2_FSM6:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      INT2_FSM7:
+        bits: 6
+        access: [R, W]
+        enum: enable
+      INT2_FSM8:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  MLC_INT2:
+    adr: 0x11
+    reset_val: 0x00
+    brief: INT2 pin control register (R/W)
+    doc: Each bit in this register enables a signal to be carried over INT2. The pin's output supplies the OR combination of the selected signals.
+    always_write:
+      bits: 4-7
+      val: 0x00
+    fields:
+      INT2_MLC1:
+        bits: 0
+        access: [R, W]
+        enum: enable
+      INT2_MLC2:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      INT2_MLC3:
+        bits: 2
+        access: [R, W]
+        enum: enable
+      INT2_MLC4:
+        bits: 3
+        access: [R, W]
+        enum: enable
+
+  FUNC_STATUS:
+    adr: 0x12
+    reset_val: 0x00
+    brief: Embedded function status register (R)
+    always_write:
+      bits: [0-2,6]
+      val: 0x00
+    fields:
+      IS_FSM_LC:
+        bits: 3
+        access: [R]
+        enum: enable
+      IS_TILT:
+        bits: 4
+        access: [R]
+        enum: enable
+      IS_SIGMOT:
+        bits: 5
+        access: [R]
+        enum: enable
+      IS_FSM_LC:
+        bits: 7
+        access: [R]
+        enum: enable
+
+  FSM_STATUS:
+    adr: 0x13
+    reset_val: 0x00
+    brief: FSM status register (R)
+    fields:
+      IS_FSM1:
+        bits: 0
+        access: [R]
+        enum: enable
+      IS_FSM2:
+        bits: 1
+        access: [R]
+        enum: enable
+      IS_FSM3:
+        bits: 2
+        access: [R]
+        enum: enable
+      IS_FSM4:
+        bits: 3
+        access: [R]
+        enum: enable
+      IS_FSM5:
+        bits: 4
+        access: [R]
+        enum: enable
+      IS_FSM6:
+        bits: 5
+        access: [R]
+        enum: enable
+      IS_FSM7:
+        bits: 6
+        access: [R]
+        enum: enable
+      IS_FSM8:
+        bits: 7
+        access: [R]
+        enum: enable
+
+  MLC_STATUS:
+    adr: 0x15
+    reset_val: 0x00
+    brief: MLC status register (R)
+    always_write:
+      bits: 4-7
+      val: 0x00
+    fields:
+      IS_MLC1:
+        bits: 0
+        access: [R]
+        enum: enable
+      IS_MLC2:
+        bits: 1
+        access: [R]
+        enum: enable
+      IS_MLC3:
+        bits: 2
+        access: [R]
+        enum: enable
+      IS_MLC4:
+        bits: 3
+        access: [R]
+        enum: enable
+  PAGE_RW:
+    adr: 0x17
+    reset_val: 0x00
+    doc: Enable read and write mode of advanced features dedicated page (R/W)
+    always_write:
+      bits: [0-4]
+      val: 0x00
+    fields:
+      PAGE_READ:
+        brief: Enables reads to the selected advanced features dedicated page. Default value 0.
+        bits: 5
+        access: [R, W]
+        enum: enable
+      PAGE_WRITE:
+        brief: Enables writes to the selected advanced features dedicated page. Default value 0.
+        bits: 6
+        access: [R, W]
+        enum: enable
+      EMB_FUNC_LIR:
+        brief: Latched interrupt mode for embedded functions. Default value 0.
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  FUNC_FIFO_EN_A:
+    adr: 0x44
+    reset_val: 0x00
+    brief: Embedded functions FIFO configuration register A (R/W)
+    doc: Enables batching embedded functions results in the FIFO
+    always_write:
+      bits: [0,2,3]
+      val: 0x00
+    fields:
+      SFLP_GAME_FIFO_EN:
+        bits: 1
+        access: [R, W]
+        enum: enable
+      SLFP_GRAVITY_FIFO_EN:
+        bits: 4
+        access: [R, W]
+        enum: enable
+      SLFP_GBIAS_FIFO_EN:
+        bits: 5
+        access: [R, W]
+        enum: enable
+      STEP_COUNTER_FIFO_EN:
+        bits: 6
+        access: [R, W]
+        enum: enable
+      MLC_FIFO_EN:
+        bits: 7
+        access: [R, W]
+        enum: enable
+
+  FUNC_FIFO_EN_B:
+    adr: 0x45
+    reset_val: 0x00
+    brief: Embedded functions FIFO configuration register B (R/W)
+    always_write:
+      bits: [0,2-7]
+      val: 0x00
+    fields:
+      MLC_FILTER_FEATURE_FIFO_EN:
+        bits: 1
+        access: [R, W]
+        enum: enable
+
+  FSM_ENABLE:
+    adr: 0x46
+    reset_val: 0x00
+  FSM_LONG_COUNTER_L:
+    adr: 0x48
+    reset_val: 0x00
+  FSM_LONG_COUNTER_H:
+    adr: 0x49
+    reset_val: 0x00
+  INT_ACK_MASK:
+    adr: 0x4B
+    reset_val: 0x00
+  FSM_OUTS1:
+    adr: 0x4C
+    reset_val: 0x00
+  FSM_OUTS2:
+    adr: 0x4D
+    reset_val: 0x00
+  FSM_OUTS3:
+    adr: 0x4E
+    reset_val: 0x00
+  FSM_OUTS4:
+    adr: 0x4F
+    reset_val: 0x00
+  FSM_OUTS5:
+    adr: 0x50
+    reset_val: 0x00
+  FSM_OUTS6:
+    adr: 0x51
+    reset_val: 0x00
+  FSM_OUTS7:
+    adr: 0x52
+    reset_val: 0x00
+  FSM_OUTS8:
+    adr: 0x53
+    reset_val: 0x00
+
+  SFLP_ODR:
+    adr: 0x5E
+    reset_val: 0x00
+    brief: Sensor fusion low-power output data rate configuration register (R/W)
+    always_write:
+      bits: [0,1,2,6,7]
+      val: [0x01, 0x01, 0x00, 0x01, 0x00]
+    fields:
+      SFLP_GAME_ODR:
+        bits: 3-5
+        access: [R, W]
+        enum:
+          15_HZ:
+            val: 0x00
+          30_HZ:
+            val: 0x01
+          60_HZ:
+            val: 0x02
+          120_HZ:
+            val: 0x03
+          240_HZ:
+            val: 0x04
+          480_HZ:
+            val: 0x05
+
+  FSM_ODR:
+    adr: 0x5F
+    reset_val: 0x00
+  MLC_ODR:
+    adr: 0x60
+    reset_val: 0x00
+  STEP_COUNTER_L:
+    adr: 0x62
+    reset_val: 0x00
+  STEP_COUNTER_H:
+    adr: 0x63
+    reset_val: 0x00
+  FUNC_SRC:
+    adr: 0x64
+    reset_val: 0x00
+
+  FUNC_INIT_A:
+    adr: 0x66
+    reset_val: 0x00
+    brief: Embedded functions initialization register A (R/W)
+    always_write:
+      bits: [0,2,6]
+      val: 0x00
+    fields:
+      SFLP_GAME_INIT:
+        bits: 1
+        brief: SFLP game algorithm initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      STEP_DET_INIT:
+        bits: 3
+        brief: Pedometer step counter/detector algorithm initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      TILT_INIT:
+        bits: 4
+        brief: Tilt algorithm initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      SIG_MOT_INIT:
+        bits: 5
+        brief: Significant motion algorithm initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      MLC_BEFORE_FSM_INIT:
+        bits: 7
+        brief: Machine learning core initialization request (MLC executed before FSM). Default value 0
+        access: [R, W]
+        enum: enable
+
+  FUNC_INIT_B:
+    adr: 0x67
+    reset_val: 0x00
+    brief: Embedded functions initialization register B (R/W)
+    always_write:
+      bits: [1,2,5,6,7]
+      val: 0x00
+    fields:
+      FSM_INIT:
+        bits: 0
+        brief: Finite state machine initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      FIFO_COMPR_INIT:
+        bits: 3
+        brief: FIFO compression initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+      FSM_INIT:
+        bits: 4
+        brief: Finite state machine initialization request. Default value 0
+        access: [R, W]
+        enum: enable
+
+  MLC1_SRC:
+    adr: 0x70
+    reset_val: 0x00
+  MLC2_SRC:
+    adr: 0x71
+    reset_val: 0x00
+  MLC3_SRC:
+    adr: 0x72
+    reset_val: 0x00
+  MLC4_SRC:
+    adr: 0x73
+    reset_val: 0x00
+
+
+
+
+shared_enums:
+  enable:
+    brief: On/Off or Enable/Disable
+    enum:
+      OFF:
+        val: 0x0
+      ON:
+        val: 0x1
