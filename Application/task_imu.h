@@ -23,5 +23,8 @@ int task_imu_setup(void);
 
 void imu_flush_fifo(void);
 
+void imu_disable_accel(void);
+void imu_enable_accel(void);
+
 
 #endif /* TASK_IMU_H_ */

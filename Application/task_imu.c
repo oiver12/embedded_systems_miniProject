@@ -45,13 +45,13 @@ static void task_imu_entry(void *args) {
     imu_retrieve_sample(&new_sample_available, &sample);
 
     if (new_sample_available) {
-      // TODO: Transmit the IMU sample to both game queues. 
+      // TODO: Transmit the IMU sample to both game queues.
       //       Use a wait option/timeout of zero ticks and ignore any erros:
       //       We want the IMU thread to keep running and producing data, even
       //       if one game is not keeping up.
       //$ START SOL
       xQueueSend(queue_game1, &sample, 0);
-      
+
       //$ END
     }
 
@@ -135,8 +135,45 @@ static void imu_retrieve_sample(bool *did_retrieve, struct imu_sample *sample) {
   }
 }
 
-void imu_flush_fifo(void) {
-  lsm6dsv16bx_fifo_flush(&h);}
+void imu_flush_fifo(void) { lsm6dsv16bx_fifo_flush(&h); }
+
+void imu_disable_accel(void) {
+  // Configure accelerometer to power-down mode for low energy
+  struct lsm6dsv16bx_xl_conf xl_conf = {
+      .mode = LSM6DSV16BX_OP_MODE_XL_HIGH_PERF,
+      .odr = LSM6DSV16BX_ODR_XL_POWER_DOWN, // Power-down mode
+      .fs_xl = LSM6DSV16BX_FS_XL_4G,
+      .hp_slope_xl_en = false,
+      .lpf2_xl_en = false,
+      .hp_lpf2_xl_bw = 0,
+      .offset_enable = false,
+      .offset_weight = LSM6DSV16BX_USR_OFF_W_2_NEG10,
+      .offset_x = 0,
+      .offset_y = 0,
+      .offset_z = 0,
+      .batch_rate = LSM6DSV16BX_BDR_GY_XL_30HZ,
+  };
+  lsm6dsv16bx_config_xl(&h, &xl_conf);
+}
+
+void imu_enable_accel(void) {
+  // Restore to default configuration (same as in imu_init)
+  struct lsm6dsv16bx_xl_conf xl_conf = {
+      .mode = LSM6DSV16BX_OP_MODE_XL_HIGH_PERF,
+      .odr = LSM6DSV16BX_ODR_XL_30HZ, // 30Hz sample rate
+      .fs_xl = LSM6DSV16BX_FS_XL_4G,  // +/- 4G scale
+      .hp_slope_xl_en = false,
+      .lpf2_xl_en = false,
+      .hp_lpf2_xl_bw = 0,
+      .offset_enable = false,
+      .offset_weight = LSM6DSV16BX_USR_OFF_W_2_NEG10,
+      .offset_x = 0,
+      .offset_y = 0,
+      .offset_z = 0,
+      .batch_rate = LSM6DSV16BX_BDR_GY_XL_30HZ,
+  };
+  lsm6dsv16bx_config_xl(&h, &xl_conf);
+}
 
 static lsm6dsv16bx_err_t read_regs(uint8_t reg_adr, uint32_t n, uint8_t *buf) {
   reg_adr |= 0x80;

@@ -6,6 +6,8 @@
 
 #include "task_game1.h"
 
+#include <math.h>
+
 #include "main.h"
 #include "stm32l4xx_hal_pwr.h"
 #include "stm32l4xx_hal_tim.h"
@@ -30,6 +32,8 @@ StackType_t task_game1_stack[STACK_SIZE]; // Task stack.
 
 #define FFT_SIZE 256
 #define SAMPLE_RATE_HZ 30
+#define MIN_SIGNAL_VARIANCE 70
+
 typedef struct {
   float magnitude_buffer[FFT_SIZE];     // Circular buffer for magnitude samples
   float fft_real[FFT_SIZE];            // Real part of FFT input/output
@@ -125,15 +129,110 @@ static void add_sample_to_buffer(step_analyzer_t *analyzer, float magnitude) {
   analyzer->buffer_index = (analyzer->buffer_index + 1);
 }
 
+#define CHART_HEIGHT 10
+#define MAX_BIN 25       
+#define MIN_BIN 1        
+
+static void print_frequency_bar_chart(step_analyzer_t *analyzer) {
+    float magnitudes[MAX_BIN + 1];
+    float max_mag = 0.0f;
+    int peak_bin = -1;
+    int bar_heights[MAX_BIN + 1];
+
+    // 1. Calculate magnitudes and find the PEAK bin
+    for (int i = MIN_BIN; i <= MAX_BIN; i++) {
+        magnitudes[i] = sqrtf(analyzer->fft_real[i] * analyzer->fft_real[i] + 
+                              analyzer->fft_imag[i] * analyzer->fft_imag[i]);
+        if (magnitudes[i] > max_mag) {
+            max_mag = magnitudes[i];
+            peak_bin = i; // Save the index of the highest frequency
+        }
+    }
+
+    if (max_mag < 0.001f) max_mag = 1.0f;
+
+    // 2. Pre-calculate heights
+    for (int i = MIN_BIN; i <= MAX_BIN; i++) {
+        bar_heights[i] = (int)((magnitudes[i] / max_mag) * CHART_HEIGHT);
+    }
+
+    rtos_uart2_printf(100, "\r\n--- Spectrum Analysis (Peak: %u.%01u Hz) ---\r\n\n", 
+                     (int)((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE),
+                     (int)(((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE - (int)((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE)) * 10));
+
+    // 3. Print the chart rows
+    for (int h = CHART_HEIGHT; h > 0; h--) {
+        rtos_uart2_printf(100, "  "); 
+        
+        for (int i = MIN_BIN; i <= MAX_BIN; i++) {
+            // ONLY color the bin if it is the peak frequency
+            if (i == peak_bin) {
+                rtos_uart2_printf(100, "\033[1;32m"); // Bright Green
+            } else {
+                rtos_uart2_printf(100, "\033[0;90m"); // Dim Grey
+            }
+
+            // Use ASCII characters for compatibility
+            if (bar_heights[i] >= h) {
+                rtos_uart2_printf(100, "[#]"); // Solid block look with ASCII
+            } else {
+                rtos_uart2_printf(100, "   "); 
+            }
+        }
+        rtos_uart2_printf(100, "\033[0m\r\n"); 
+    }
+
+    // 4. Clean X-Axis
+    rtos_uart2_printf(100, "  +");
+    for (int i = MIN_BIN; i <= MAX_BIN; i++) rtos_uart2_printf(100, "---");
+    rtos_uart2_printf(100, "\r\n    ");
+
+    for (int i = MIN_BIN; i <= MAX_BIN; i++) {
+        if (i % 4 == 0) {
+            float freq = (float)i * SAMPLE_RATE_HZ / FFT_SIZE;
+            rtos_uart2_printf(100, "%1u.%1u", (int)freq, (int)((freq - (int)freq) * 10));
+        } else {
+            rtos_uart2_printf(100, "   ");
+        }
+    }
+    rtos_uart2_printf(100, "\r\n    (Hz)\r\n");
+}
+
 static bool analyze_step_frequency(step_analyzer_t *analyzer) {
-  // Copy buffer to FFT arrays (handle circular buffer wrap-around)
   for (int i = 0; i < FFT_SIZE; i++) {
-    int idx = (analyzer->buffer_index + i) % FFT_SIZE;
-    analyzer->fft_real[i] = analyzer->magnitude_buffer[idx];
-    analyzer->fft_imag[i] = 0.0f;
+      analyzer->fft_real[i] = analyzer->magnitude_buffer[i];
+      analyzer->fft_imag[i] = 0.0f;
+  } 
+
+  float mean = 0.0f;
+  for (int i = 0; i < FFT_SIZE; i++) {
+    mean += analyzer->fft_real[i];
   }
+  mean /= FFT_SIZE;
+
+  float variance = 0.0f;
+  for (int i = 0; i < FFT_SIZE; i++) {
+    float diff = analyzer->fft_real[i] - mean;
+    variance += diff * diff;
+  }
+  variance /= FFT_SIZE;
+  rtos_uart2_printf(100, "Signal variance: %u.%03u\r\n", 
+                    (unsigned int)variance, 
+                    (unsigned int)((variance - (int)variance) * 1000));
+  // Check if device is stationary (lying flat)
+  if (variance < MIN_SIGNAL_VARIANCE) {
+    rtos_uart2_printf(100, "Device is stationary - no valid steps detected.\r\n");
+    rtos_uart2_printf(100, "-----\r\n");
+    return false;  // No valid movement
+  }
+
   
-  // Apply Hamming window to reduce spectral leakage
+  // Remove DC component (for gravity influence)
+  for (int i = 0; i < FFT_SIZE; i++) {
+    analyzer->fft_real[i] -= mean;
+  }
+
+  // Apply Hamming window (to make it periodic at end)
   for (int i = 0; i < FFT_SIZE; i++) {
     float window = 0.54f - 0.46f * cosf(2.0f * M_PI * i / (FFT_SIZE - 1));
     analyzer->fft_real[i] *= window;
@@ -141,25 +240,44 @@ static bool analyze_step_frequency(step_analyzer_t *analyzer) {
   
   // Compute FFT
   fft_compute(analyzer->fft_real, analyzer->fft_imag, FFT_SIZE);
+
+  print_frequency_bar_chart(analyzer);
+
   float highest_magnitude = 0.0f;
   int dominant_bin = 0;
   for (int i = 2; i < FFT_SIZE / 2; i++) {
     float mag = sqrtf(analyzer->fft_real[i] * analyzer->fft_real[i] + 
                       analyzer->fft_imag[i] * analyzer->fft_imag[i]);
-    // float freq = (float)i * SAMPLE_RATE_HZ / FFT_SIZE;
-    // rtos_uart2_printf(100, "Bin %d: Magnitude %i\r\n", (int)(freq*100.0f), (int)(mag*100.0f));
     if (mag > highest_magnitude) {
       highest_magnitude = mag;
       dominant_bin = i;
     }
   }
   float dominant_freq = (float)dominant_bin * SAMPLE_RATE_HZ / FFT_SIZE;
-  rtos_uart2_printf(100, "Dominant Frequency: %u Hz\r\n", (unsigned int)(dominant_freq*100.0f));
+  rtos_uart2_printf(100, "Dominant Frequency: %u.%03u Hz\r\n",
+                    (unsigned int)dominant_freq,
+                    (unsigned int)((dominant_freq - (int)dominant_freq) * 1000));
   unsigned int step_count = (unsigned int)(dominant_freq * 10.0f); // Convert Hz to steps per minute
-  rtos_uart2_printf(100, "Test\r\n");
   rtos_uart2_printf(100, "Estimated Steps: %u\r\n", step_count);
   rtos_uart2_printf(100, "-----\r\n");
   return true; 
+}
+
+void sleep5seconds(void)
+{
+  imu_disable_accel();
+  HAL_SuspendTick(); 
+  __HAL_TIM_CLEAR_FLAG(&htim3, TIM_FLAG_UPDATE);
+  HAL_TIM_Base_Start_IT(&htim3);
+  HAL_PWR_EnterSLEEPMode(PWR_MAINREGULATOR_ON, PWR_SLEEPENTRY_WFI);
+  HAL_TIM_Base_Stop_IT(&htim3);
+  HAL_ResumeTick();
+
+  imu_enable_accel();
+  step_counter = 0;
+  imu_flush_fifo();
+  rtos_uart2_printf(100, "Woke up from sleep mode.\r\n");
+  xQueueReset(queue_game1);
 }
 
 static void task_algorithm2_entry(void *args) {
@@ -168,11 +286,10 @@ static void task_algorithm2_entry(void *args) {
   while (1) {
     if(HAL_GetTick() - startTime > 10000) {
       analyze_step_frequency(&step_analyzer);
+      sleep5seconds();
       startTime = HAL_GetTick();
       step_analyzer.buffer_index = 0;
       vTaskDelay(pdMS_TO_TICKS(2000));
-      xQueueReset(queue_game1);
-      rtos_uart2_printf(100, "Buffer and queue reset.\r\n");
     }
     struct imu_sample sample;
     if (xQueueReceive(queue_game1, &sample, portMAX_DELAY) != pdTRUE) {
@@ -194,6 +311,7 @@ static void task_game1_entry(void *args) {
     if ((HAL_GetTick() - startTime) > 10000) {
 
       rtos_uart2_printf(100, "Average value in last minute: %i\r\n", sum / count);
+      rtos_uart2_printf(100, "Total steps in last minute: %d\r\n", step_counter);
       uint32_t avg = sum / count;
       if(avg > 12000){
         rtos_uart2_printf(100, "You are running!\r\n");
@@ -204,21 +322,10 @@ static void task_game1_entry(void *args) {
       else{
         rtos_uart2_printf(100, "You walk normal!\r\n");
       }
+      sleep5seconds();
       sum = 0;
       count = 0;
-
-
-      rtos_uart2_printf(100, "Total steps in last minute: %d\r\n", step_counter);
-      HAL_SuspendTick(); 
-      __HAL_TIM_CLEAR_FLAG(&htim3, TIM_FLAG_UPDATE);
-      HAL_TIM_Base_Start_IT(&htim3);
-      HAL_PWR_EnterSLEEPMode(PWR_MAINREGULATOR_ON, PWR_SLEEPENTRY_WFI);
-      HAL_TIM_Base_Stop_IT(&htim3);
-      HAL_ResumeTick();
-      step_counter = 0;
       startTime = HAL_GetTick();
-      imu_flush_fifo();
-      rtos_uart2_printf(100, "Woke up from sleep mode.\r\n");
     }
     struct imu_sample sample;
 
