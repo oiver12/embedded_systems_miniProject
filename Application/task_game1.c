@@ -9,8 +9,10 @@
 #include <math.h>
 
 #include "main.h"
+#include "stm32l476xx.h"
 #include "stm32l4xx_hal_pwr.h"
 #include "stm32l4xx_hal_tim.h"
+#include "system_stm32l4xx.h"
 #include "task_imu.h"
 
 #include "FreeRTOS.h"
@@ -22,7 +24,7 @@
 #include "lsm6dsv16bx.h"
 
 // ==== Static Variables =======================================================
-
+volatile uint32_t print_cycle_count = 0;
 #define STACK_SIZE 1000
 TaskHandle_t task_game1 = 0;              // Task handle.
 StaticTask_t task_game1_tcb = {0};        // Task tcb.
@@ -32,7 +34,7 @@ StackType_t task_game1_stack[STACK_SIZE]; // Task stack.
 
 #define FFT_SIZE 256
 #define SAMPLE_RATE_HZ 30
-#define MIN_SIGNAL_VARIANCE 70
+#define MIN_SIGNAL_VARIANCE 300000.0f
 
 typedef struct {
   float magnitude_buffer[FFT_SIZE];     // Circular buffer for magnitude samples
@@ -63,6 +65,16 @@ volatile walk_state_t state = HIGH;
 //$ END
 
 // ==== Entry Point ============================================================
+static void dwt_initializer(void){
+  DWT-> CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT-> CYCCNT = 0;
+}
+
+static inline uint32_t dwt_get_cycles(void){
+  return DWT-> CYCCNT;
+}
+
 
 // Simple Cooley-Tukey FFT implementation for real signals
 static void fft_compute(float *real, float *imag, int n) {
@@ -155,7 +167,7 @@ static void print_frequency_bar_chart(step_analyzer_t *analyzer) {
     for (int i = MIN_BIN; i <= MAX_BIN; i++) {
         bar_heights[i] = (int)((magnitudes[i] / max_mag) * CHART_HEIGHT);
     }
-
+    
     rtos_uart2_printf(100, "\r\n--- Spectrum Analysis (Peak: %u.%01u Hz) ---\r\n\n", 
                      (int)((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE),
                      (int)(((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE - (int)((float)peak_bin * SAMPLE_RATE_HZ / FFT_SIZE)) * 10));
@@ -245,7 +257,7 @@ static bool analyze_step_frequency(step_analyzer_t *analyzer) {
 
   float highest_magnitude = 0.0f;
   int dominant_bin = 0;
-  for (int i = 2; i < FFT_SIZE / 2; i++) {
+  for (int i = 0; i < FFT_SIZE / 2; i++) {
     float mag = sqrtf(analyzer->fft_real[i] * analyzer->fft_real[i] + 
                       analyzer->fft_imag[i] * analyzer->fft_imag[i]);
     if (mag > highest_magnitude) {
@@ -282,14 +294,51 @@ void sleep5seconds(void)
 
 static void task_algorithm2_entry(void *args) {
   UNUSED(args);
+
+  dwt_initializer();
+  
   uint32_t startTime = HAL_GetTick();
+  
+  uint32_t sample_count = 0;
+
   while (1) {
+    
     if(HAL_GetTick() - startTime > 10000) {
+
+      uint32_t cycles_start = dwt_get_cycles();
+
+      //---measure clock cycles---
       analyze_step_frequency(&step_analyzer);
+
+      uint32_t cycles_end = dwt_get_cycles();
+
+      uint32_t cycles_taken = cycles_end - cycles_start;
+      //--------------------------
+
+
+
+      //------perfomance profiling active task------
+
+
+      //---get system clock freq---
+      SystemCoreClockUpdate();
+      uint32_t sysclk_freq = SystemCoreClock;
+      //---------------------------
+      
+      rtos_uart2_printf(100, "Processed %u samples in %u cycles\r\n", sample_count, cycles_taken);
+      rtos_uart2_printf(100, "System Clock Frequency: %u Hz\r\n", sysclk_freq);
+      rtos_uart2_printf(100, "processing time per data: %u us\r\n", cycles_taken /(sample_count * (sysclk_freq / 1000000)));
+      rtos_uart2_printf(100, "cycles per data: %u \r\n", cycles_taken / sample_count);
+      //--------------------------------------------
+
+
+
       sleep5seconds();
-      startTime = HAL_GetTick();
+      sample_count = 0;
+      cycles_start = dwt_get_cycles(); //reset cycle counter for next measurement
       step_analyzer.buffer_index = 0;
       vTaskDelay(pdMS_TO_TICKS(2000));
+      startTime = HAL_GetTick();
     }
     struct imu_sample sample;
     if (xQueueReceive(queue_game1, &sample, portMAX_DELAY) != pdTRUE) {
@@ -302,17 +351,25 @@ static void task_algorithm2_entry(void *args) {
 static void task_game1_entry(void *args) {
   UNUSED(args);
 
+  dwt_initializer();
 
   uint32_t startTime = HAL_GetTick();
-
+  uint32_t cycles_start = dwt_get_cycles();
+  uint32_t sample_count = 0;
   uint64_t sum = 0;
   uint32_t count = 0;
+  uint32_t cycles_for_analysis = 0;
+  uint32_t cycles_for_analysis_start = 0;
+  uint32_t cycles_for_analysis_end = 0;
   while (1) {
     if ((HAL_GetTick() - startTime) > 10000) {
+
+      
 
       rtos_uart2_printf(100, "Average value in last minute: %i\r\n", sum / count);
       rtos_uart2_printf(100, "Total steps in last minute: %d\r\n", step_counter);
       uint32_t avg = sum / count;
+
       if(avg > 12000){
         rtos_uart2_printf(100, "You are running!\r\n");
       }
@@ -322,10 +379,39 @@ static void task_game1_entry(void *args) {
       else{
         rtos_uart2_printf(100, "You walk normal!\r\n");
       }
+
+      //------perfomance profiling active task------
+
+
+      //---measure clock cycles---
+      uint32_t cycles_end = dwt_get_cycles();
+      uint32_t cycles_taken = cycles_end - cycles_start;
+      //--------------------------
+
+      //---measure clock cycles for analysis---
+      
+      //--------------------------------------
+
+
+      //---get system clock freq---
+      SystemCoreClockUpdate();
+      uint32_t sysclk_freq = SystemCoreClock;
+      //---------------------------
+      
+      rtos_uart2_printf(100, "Processed %u samples in %u cycles\r\n", sample_count, cycles_taken);
+      rtos_uart2_printf(100, "System Clock Frequency: %u Hz\r\n", sysclk_freq);
+      rtos_uart2_printf(100, "processing time per data: %u us\r\n", cycles_for_analysis /(sample_count * (sysclk_freq / 1000000)));
+      rtos_uart2_printf(100, "cycles per data: %u \r\n", cycles_for_analysis / sample_count);
+      //--------------------------------------------
+
+      
       sleep5seconds();
+      cycles_start = dwt_get_cycles(); //reset cycle counter for next measurement
       sum = 0;
       count = 0;
       startTime = HAL_GetTick();
+      sample_count = 0;
+      cycles_for_analysis = 0;
     }
     struct imu_sample sample;
 
@@ -336,7 +422,9 @@ static void task_game1_entry(void *args) {
     if (xQueueReceive(queue_game1, &sample, portMAX_DELAY) != pdTRUE) {
       continue;
     }
+    sample_count++; // Increment sample count 
 
+    cycles_for_analysis_start = dwt_get_cycles();
     int absolute_value = sqrt(sample.acc_x *sample.acc_x + sample.acc_y *sample.acc_y + sample.acc_z *sample.acc_z);
 
     if(absolute_value>10500 && state==LOW){
@@ -354,6 +442,8 @@ static void task_game1_entry(void *args) {
     if(absolute_value<9500 && state==HIGH){
       state= LOW;
     }
+    cycles_for_analysis_end = dwt_get_cycles();
+    cycles_for_analysis += (cycles_for_analysis_end - cycles_for_analysis_start);
 
     rtos_uart2_printf(100, "Value: %d\r\n", absolute_value);
     rtos_uart2_printf(100, "steps: %d\r\n", step_counter);
@@ -368,7 +458,7 @@ static void task_game1_entry(void *args) {
  * @return 0 if successful, non-zero otherwise
  */
 int task_game1_setup(void) {
-  task_game1 = xTaskCreateStatic(task_algorithm2_entry, // Function that implements the task.
+  task_game1 = xTaskCreateStatic(task_game1_entry, // Function that implements the task.
                                  "game1",          // Text name for the task.
                                  STACK_SIZE,       // Number of indexes in the stack array.
                                  0,                // Parameter passed into the task.
