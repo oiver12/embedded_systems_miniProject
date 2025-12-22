@@ -335,7 +335,6 @@ static void task_algorithm2_entry(void *args) {
 
       sleep5seconds();
       sample_count = 0;
-      cycles_start = dwt_get_cycles(); //reset cycle counter for next measurement
       step_analyzer.buffer_index = 0;
       vTaskDelay(pdMS_TO_TICKS(2000));
       startTime = HAL_GetTick();
@@ -346,6 +345,7 @@ static void task_algorithm2_entry(void *args) {
     }
     float magnitude = calculate_magnitude(&sample);
     add_sample_to_buffer(&step_analyzer, magnitude);
+    sample_count++;
   }
 }
 static void task_game1_entry(void *args) {
